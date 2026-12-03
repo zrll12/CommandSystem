@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "cc.vastsea.zrll"
-version = "0.4"
+version = "1.0"
 
 repositories {
     mavenCentral()
@@ -17,7 +17,9 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("com.mojang:brigadier:1.0.18")
     testImplementation("org.spigotmc:spigot-api:1.20.2-R0.1-SNAPSHOT")
-    api(kotlin("reflect"))
+    compileOnly(kotlin("stdlib"))
+    compileOnly(kotlin("reflect"))
+    testImplementation(kotlin("reflect"))
     compileOnly("org.spigotmc:spigot-api:1.20.2-R0.1-SNAPSHOT")
     compileOnly("com.mojang:brigadier:1.0.18")
 }

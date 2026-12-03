@@ -35,6 +35,8 @@ CommandSystem 是一个面向 Bukkit/Spigot/Paper 插件开发的 Kotlin 命令�
 - Kotlin/JVM 项目
 - Bukkit/Spigot/Paper 插件环境
 
+CommandSystem 1.0 起不再传递引入 Kotlin 运行库，避免下游打包时额外带入 `org.jetbrains.kotlin` 依赖。宿主插件需要自行提供与 Kotlin 2.3.10 兼容的标准库和 `kotlin-reflect`（例如通过插件加载器加载，或按需打包）；使用注解注册时需要反射库。
+
 ## 快速开始
 
 ### 1) 定义命令处理器（注解方式）
