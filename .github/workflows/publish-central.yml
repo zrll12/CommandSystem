@@ -1,0 +1,95 @@
+name: Publish CommandSystem to Maven Central
+
+on:
+  push:
+    tags:
+      - '[0-9]*'
+      - 'v[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out the tagged revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Read the release version
+        id: release
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            version=0.0.0
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo '::error::Use a release tag such as v1.0 or v1.0.1.'
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
+
+      - name: Run the CommandSystem tests
+        run: ./gradlew --no-daemon :test
+
+      - name: Build the signed release bundle
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          CENTRAL_SIGNING_KEY: ${{ secrets.CENTRAL_SIGNING_KEY }}
+          CENTRAL_SIGNING_PASSPHRASE: ${{ secrets.CENTRAL_SIGNING_PASSPHRASE }}
+        shell: bash
+        run: |
+          : "${CENTRAL_SIGNING_KEY:?Set the CENTRAL_SIGNING_KEY repository secret}"
+          ./gradlew --no-daemon :centralBundle -PcentralRelease "-PcentralVersion=$RELEASE_VERSION"
+
+      - name: Publish and verify the deployment
+        if: github.event_name == 'push'
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+        shell: bash
+        run: |
+          : "${CENTRAL_TOKEN_USERNAME:?Set the CENTRAL_TOKEN_USERNAME repository secret}"
+          : "${CENTRAL_TOKEN_PASSWORD:?Set the CENTRAL_TOKEN_PASSWORD repository secret}"
+          api=https://central.sonatype.com/api/v1/publisher
+          bearer=$(printf '%s:%s' "$CENTRAL_TOKEN_USERNAME" "$CENTRAL_TOKEN_PASSWORD" | base64 -w0)
+          printf '::add-mask::%s\n' "$bearer"
+
+          deployment_id=$(curl --fail --silent --show-error --max-time 120 \
+            --header "Authorization: Bearer $bearer" \
+            --form "bundle=@build/central/commandsystem-$RELEASE_VERSION.zip;type=application/zip" \
+            "$api/upload?publishingType=AUTOMATIC")
+          if [[ ! "$deployment_id" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+            echo '::error::Sonatype did not return a deployment ID.'
+            exit 1
+          fi
+          echo "Central deployment $deployment_id"
+
+          for attempt in {1..90}; do
+            status=$(curl --fail --silent --show-error --retry 2 --max-time 15 \
+              --header "Authorization: Bearer $bearer" --request POST \
+              "$api/status?id=$deployment_id")
+            case "$(jq -er '.deploymentState' <<< "$status")" in
+              PUBLISHED)
+                echo "Published cc.vastsea.zrll:commandsystem:$RELEASE_VERSION"
+                exit 0
+                ;;
+              FAILED)
+                jq '.errors' <<< "$status"
+                echo "::error::Central deployment $deployment_id failed."
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          echo "::error::Central deployment $deployment_id is still pending. Check Central Portal for its status."
+          exit 1

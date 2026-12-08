@@ -37,6 +37,40 @@ CommandSystem 是一个面向 Bukkit/Spigot/Paper 插件开发的 Kotlin 命令�
 
 CommandSystem 1.0 起不再传递引入 Kotlin 运行库，避免下游打包时额外带入 `org.jetbrains.kotlin` 依赖。宿主插件需要自行提供与 Kotlin 2.3.10 兼容的标准库和 `kotlin-reflect`（例如通过插件加载器加载，或按需打包）；使用注解注册时需要反射库。
 
+## 安装依赖
+
+任选一种仓库来源。两个坐标对应同一套 Kotlin API，源码中的 `import` 写法相同。
+
+### Maven Central
+
+`cc.vastsea.zrll:commandsystem:1.0.0` 是待发布的坐标。发布后，可在 `build.gradle.kts` 中添加：
+
+```kotlin
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("cc.vastsea.zrll:commandsystem:1.0.0")
+}
+```
+
+Paper 插件也可在 Gradle 里改用 `compileOnly`，并将同一坐标加入 `plugin.yml` 的 `libraries:`，由服务器在运行时加载。
+
+### JitPack
+
+现有 JitPack 版本使用 GitHub tag `1.0`，添加到 `build.gradle.kts`：
+
+```kotlin
+repositories {
+    maven("https://jitpack.io")
+}
+
+dependencies {
+    implementation("com.github.zrll12:CommandSystem:1.0")
+}
+```
+
 ## 快速开始
 
 ### 1) 定义命令处理器（注解方式）
@@ -182,4 +216,24 @@ get(key: String, placeholders: Map<String, String>? = null): String
 ./gradlew test
 ./gradlew build
 ./gradlew :example:compileKotlin
+```
+
+## 发布到 Maven Central
+
+将包含发布工作流的提交推送到 GitHub 后，推送 `v1.0.1` 或 `1.0.1` 这样的 tag 即可触发发布。工作流取 tag 的数字部分作为 Maven 版本，运行测试、签名并上传到 Sonatype Central Portal，验证通过后自动发布 `cc.vastsea.zrll:commandsystem`。
+
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 配置以下仓库 Secrets。
+
+| Secret | 值 |
+|---|---|
+| `CENTRAL_TOKEN_USERNAME` | Central Portal 用户令牌的用户名 |
+| `CENTRAL_TOKEN_PASSWORD` | 同一令牌的密码 |
+| `CENTRAL_SIGNING_KEY` | 用于发布的 ASCII-armored OpenPGP 私钥 |
+| `CENTRAL_SIGNING_PASSPHRASE` | 私钥密码，有密码时配置 |
+
+签名公钥须可从 Central 支持的公钥服务器获取。选择一个 Maven Central 尚未发布的版本。签名和上传结果可在 Actions 的 **Publish CommandSystem to Maven Central** 中查看。手动点 **Run workflow** 只运行测试和签名打包。
+
+```bash
+git tag -a v1.0.1 -m 'Release 1.0.1'
+git push origin refs/tags/v1.0.1
 ```
