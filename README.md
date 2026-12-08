@@ -43,7 +43,7 @@ CommandSystem 1.0 起不再传递引入 Kotlin 运行库，避免下游打包时
 
 ### Maven Central
 
-`cc.vastsea.zrll:commandsystem:1.0.0` 是待发布的坐标。发布后，可在 `build.gradle.kts` 中添加：
+在 `build.gradle.kts` 中添加：
 
 ```kotlin
 repositories {
